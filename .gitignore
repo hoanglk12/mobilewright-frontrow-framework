@@ -1,0 +1,15 @@
+node_modules/
+apps/
+.env
+.env.local
+.env.*.local
+test-results/
+playwright-report/
+mobilewright-report/
+blob-report/
+all-blob-reports/
+dist/
+*.tsbuildinfo
+.DS_Store
+*.log
+npm-debug.log*

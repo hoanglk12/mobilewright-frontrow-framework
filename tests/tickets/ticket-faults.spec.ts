@@ -1,0 +1,119 @@
+import { test, expect } from '../../src/fixtures/index.ts';
+import { testIds } from '../../src/contracts/test-ids.ts';
+import { buildFutureClockIso, KNOWN_EVENTS } from '../../src/data/factories.ts';
+
+test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
+  test('handles IAP decline on Premium billing sheet @regression @ios', async ({
+    appState,
+    screen,
+    tabBar,
+    checkoutScreen,
+  }) => {
+    await appState.setupE2E();
+    try {
+      await appState.setIapOutcome('decline', { coldLaunch: true });
+
+      await tabBar.openProfile();
+      await screen.getByTestId(testIds.profile.premiumButton).tap();
+
+      await checkoutScreen.expectPremiumLoaded();
+      await checkoutScreen.startIapPurchase('frontrow.vip.upgrade');
+      await checkoutScreen.confirmBillingSheet();
+
+      await checkoutScreen.expectPurchaseFailedAlert(/Payment was declined/i);
+      await checkoutScreen.dismissAlert();
+    } finally {
+      await appState.setIapOutcome('success', { coldLaunch: true });
+    }
+  });
+
+  test('renders error and retry UI when forced 5xx errors occur @regression @ios', async ({
+    appState,
+    eventsScreen,
+  }) => {
+    await appState.setupE2E();
+    try {
+      await appState.setForceError('5xx', { coldLaunch: true });
+
+      await eventsScreen.expectErrorVisible();
+      await expect(eventsScreen.retryButton).toBeVisible();
+    } finally {
+      await appState.setForceError('none', { coldLaunch: true });
+    }
+  });
+
+  test('renders offline banner and error state under offline network profile @regression @ios', async ({
+    appState,
+    eventsScreen,
+  }) => {
+    await appState.setupE2E();
+    try {
+      await appState.setNetworkProfile('offline', { coldLaunch: true });
+
+      await eventsScreen.expectOfflineBannerVisible();
+      await eventsScreen.expectErrorVisible();
+    } finally {
+      await appState.setNetworkProfile('reset', { coldLaunch: true });
+    }
+  });
+
+  test('surfaces inline timeout error when paymentTimeout fault trigger is enabled @regression @ios', async ({
+    appState,
+    eventsScreen,
+    eventDetailScreen,
+    checkoutScreen,
+  }) => {
+    await appState.setupE2E();
+    await appState.setFaultTrigger('paymentTimeout', 'on');
+
+    await eventsScreen.expectLoaded();
+    await eventsScreen.openEvent('evt_001');
+
+    await eventDetailScreen.expectLoaded(KNOWN_EVENTS.evt_001.title);
+    await eventDetailScreen.tapBuyTickets();
+
+    await checkoutScreen.expectLoaded();
+    await checkoutScreen.confirmPurchase();
+
+    await checkoutScreen.expectError(/Payment processor timed out/i);
+  });
+
+  test('moves tickets to past/used state via clock time-travel and expired_tickets scenario @regression @ios', async ({
+    appState,
+    screen,
+    tabBar,
+    myTicketsScreen,
+  }) => {
+    const futureClockIso = buildFutureClockIso(14);
+    try {
+      await appState.freezeClock(futureClockIso, { coldLaunch: true });
+      await appState.setupE2E();
+
+      await tabBar.openDebug();
+      const clockValue = screen.getByTestId(testIds.debug.clockValue);
+      await clockValue.scrollIntoViewIfNeeded();
+      await expect(clockValue).toContainText(futureClockIso.slice(0, 10));
+
+      const expiredScenarioButton = screen.getByTestId(
+        testIds.debug.seedScenarioButton('expired_tickets'),
+      );
+      await expiredScenarioButton.scrollIntoViewIfNeeded({ direction: 'down' });
+      await expiredScenarioButton.tap();
+
+      await tabBar.openMyTickets();
+      await myTicketsScreen.expectLoaded();
+      await myTicketsScreen.selectFilter('active');
+      await myTicketsScreen.expectEmptyStateVisible();
+
+      await myTicketsScreen.selectFilter('past');
+      await myTicketsScreen.expectTicketVisible('tkt_001');
+      await myTicketsScreen.expectTicketStatus('tkt_001', /used/i);
+
+      await myTicketsScreen.openTicket('tkt_001');
+      await myTicketsScreen.expectDetailStatus(/used/i);
+      await expect(myTicketsScreen.cancelButton).toBeHidden();
+    } finally {
+      await appState.resetClock({ coldLaunch: true });
+    }
+  });
+});

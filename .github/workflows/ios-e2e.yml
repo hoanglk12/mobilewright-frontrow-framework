@@ -1,0 +1,204 @@
+name: iOS E2E (Mobilewright + Mobile Next Cloud)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Optional test grep pattern (e.g. @smoke, @regression, @native)'
+        required: false
+        default: ''
+        type: string
+      frontrow_ref:
+        description: 'FrontRow git branch or tag to build in the Mac Sandbox'
+        required: false
+        default: 'main'
+        type: string
+
+concurrency:
+  group: ios-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    name: Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Validate build script syntax
+        run: bash -n scripts/build-frontrow-ipa.sh
+
+      - name: Run core unit verification
+        run: npm run verify:unit
+
+  build-ipa:
+    name: Build FrontRow IPA (Mac Sandbox)
+    needs: static-checks
+    if: ${{ secrets.MOBILENEXT_API_KEY != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Mobile Next CLI
+        run: |
+          curl -fsSL https://mobilenext.ai/install.sh | MOBILENEXT_NO_HOMEBREW=1 sh
+          echo "${HOME}/.mobilenext/bin" >> "${GITHUB_PATH}"
+
+      - name: Verify CLI prerequisites
+        run: |
+          jq --version
+          mobilenext --version
+
+      - name: Build unsigned FrontRow.ipa on Mac Sandbox
+        env:
+          MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
+          MOBILENEXT_TOKEN: ${{ secrets.MOBILENEXT_API_KEY }}
+          FRONTROW_REF: ${{ inputs.frontrow_ref || 'main' }}
+        run: ./scripts/build-frontrow-ipa.sh
+
+      - name: Verify no lingering Mac Sandboxes
+        if: always()
+        env:
+          MOBILENEXT_TOKEN: ${{ secrets.MOBILENEXT_API_KEY }}
+        run: mobilenext sandbox list --mine || true
+
+      - name: Upload FrontRow.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontrow-ios-ipa
+          path: ./apps/FrontRow.ipa
+          retention-days: 3
+          if-no-files-found: error
+
+  ios-e2e:
+    name: iOS E2E (Shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    needs: build-ipa
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2]
+        shardTotal: [2]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download FrontRow.ipa artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontrow-ios-ipa
+          path: ./apps
+
+      - name: Run sharded iOS E2E tests
+        env:
+          CI: 'true'
+          MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
+          MOBILENEXT_TOKEN: ${{ secrets.MOBILENEXT_API_KEY }}
+          IOS_IPA_PATH: ./apps/FrontRow.ipa
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
+          TEST_GREP: ${{ inputs.grep || '' }}
+        run: |
+          GREP_ARGS=()
+          if [[ -n "${TEST_GREP:-}" ]]; then
+            GREP_ARGS=(--grep "${TEST_GREP}")
+          fi
+          npx mobilewright test \
+            --project=ios-cloud \
+            --shard="${SHARD_INDEX}/${SHARD_TOTAL}" \
+            --reporter=blob \
+            --forbid-only \
+            --fail-on-flaky-tests \
+            ${GREP_ARGS[@]+"${GREP_ARGS[@]}"}
+
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: blob-report/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-shard-${{ matrix.shardIndex }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  merge-reports:
+    name: Merge HTML Report
+    needs: ios-e2e
+    if: ${{ !cancelled() && needs.ios-e2e.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download all blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      - name: Merge blob reports into HTML report
+        run: npx mobilewright merge-reports ./all-blob-reports --reporter html
+
+      - name: Upload merged HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobilewright-html-report
+          path: mobilewright-report/
+          retention-days: 14
+          if-no-files-found: warn

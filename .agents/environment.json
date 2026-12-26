@@ -1,0 +1,3 @@
+{
+  "install": "if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi && (command -v jq >/dev/null 2>&1 || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq)) && (if ! command -v mobilenext >/dev/null 2>&1 && [ ! -x \"$HOME/.mobilenext/bin/mobilenext\" ]; then curl -fsSL https://mobilenext.ai/install.sh | MOBILENEXT_NO_HOMEBREW=1 sh; fi) && sed -i '/case \\$- in/,/esac/d' \"$HOME/.bashrc\" 2>/dev/null || true && (grep -qxF 'export PATH=\"$HOME/.mobilenext/bin:$PATH\"' \"$HOME/.bashrc\" 2>/dev/null || echo 'export PATH=\"$HOME/.mobilenext/bin:$PATH\"' >> \"$HOME/.bashrc\") && export PATH=\"$HOME/.mobilenext/bin:$PATH\" && jq --version && mobilenext --version"
+}

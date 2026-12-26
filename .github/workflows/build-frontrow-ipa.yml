@@ -1,0 +1,76 @@
+name: Build FrontRow IPA (macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      frontrow_ref:
+        description: 'FrontRow git branch or tag to build'
+        required: false
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build Unsigned FrontRow.ipa
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Print toolchain versions
+        run: |
+          xcodebuild -version
+          pod --version
+          node -v
+
+      - name: Clone FrontRow repository
+        env:
+          FRONTROW_REF: ${{ inputs.frontrow_ref || 'main' }}
+        run: git clone --depth 1 --branch "${FRONTROW_REF}" https://github.com/majdukovic/frontrow.git frontrow
+
+      - name: Install JavaScript dependencies
+        working-directory: frontrow
+        run: npm ci
+
+      - name: Install CocoaPods
+        working-directory: frontrow/ios
+        run: LANG=en_US.UTF-8 pod install
+
+      - name: Archive unsigned real-device build
+        working-directory: frontrow/ios
+        run: |
+          xcodebuild archive \
+            -workspace FrontRow.xcworkspace \
+            -scheme FrontRow \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/FrontRow.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package unsigned FrontRow.ipa
+        working-directory: frontrow/ios
+        run: |
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/FrontRow.xcarchive/Products/Applications/FrontRow.app build/ipa/Payload/
+          lipo -info build/ipa/Payload/FrontRow.app/FrontRow || true
+          cd build/ipa
+          zip -qr ../FrontRow.ipa Payload
+          ls -lh ../FrontRow.ipa
+
+      - name: Upload FrontRow.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontrow-ios-ipa
+          path: frontrow/ios/build/FrontRow.ipa
+          retention-days: 7
+          if-no-files-found: error
