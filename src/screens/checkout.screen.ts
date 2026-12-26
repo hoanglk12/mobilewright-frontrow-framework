@@ -120,6 +120,15 @@ export class CheckoutScreen {
 
   async applyPromo(code: PromoCode | string): Promise<void> {
     await this.promoInput.fill(code);
+    const returnKey = this.screen
+      .getByRole('button', { name: /^return$/i })
+      .or(this.screen.getByLabel('return', { exact: true }))
+      .first();
+    if (await returnKey.isVisible({ timeout: 2_000 })) {
+      await returnKey.tap();
+      await expect(returnKey).toBeHidden();
+    }
+    await this.promoApplyButton.scrollIntoViewIfNeeded();
     await this.promoApplyButton.tap();
   }
 

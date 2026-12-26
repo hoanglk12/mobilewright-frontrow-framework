@@ -125,7 +125,9 @@ export class MyTicketsScreen {
   }
 
   async expectTicketByLabelVisible(label: string): Promise<void> {
-    await expect(this.list.getByLabel(label)).toBeVisible();
+    const ticket = this.screen.getByLabel(label);
+    await ticket.scrollIntoViewIfNeeded();
+    await expect(ticket).toBeVisible();
   }
 
   async expectEmptyStateVisible(): Promise<void> {

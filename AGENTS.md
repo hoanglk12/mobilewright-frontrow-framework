@@ -43,6 +43,7 @@ Use locators in strict priority order:
 - **Looping animations:** `Animated.loop` elements (such as list skeletons) keep animating even with system animations disabled. Never assert on animated skeletons — wait for real loaded content.
 - **Switches:** `SwitchRow` components expose their inner toggle at `${id}.switch` (`testIds.switchChild(id)`).
 - **Native system dialogs:** `Alert.alert` and iOS `"Open in FrontRow?"` prompts lack `testID`s; match via `getByRole`/`getByText`, or prefer launch arguments where supported.
+- **Real iOS soft keyboard:** `screen.keyboard.hide()` only works on debuggable apps on real iOS devices. For Release `.ipa` runs, dismiss the iOS soft keyboard after `fill()` by tapping the keyboard `return` key and waiting for it to hide before tapping elements below the input.
 
 ## Deep-Link State Seeding Policy
 
