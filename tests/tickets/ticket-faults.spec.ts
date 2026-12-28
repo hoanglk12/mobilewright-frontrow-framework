@@ -104,7 +104,7 @@ test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
       await expiredScenarioButton.tap();
 
       const clockValue = screen.getByTestId(testIds.debug.clockValue);
-      await scrollIntoContainer(screen, debugScreen, clockValue, { maxSwipes: 16 });
+      await clockValue.scrollIntoViewIfNeeded({ maxSwipes: 20 });
       await expect(debugScreen.getByText(new RegExp(futureClockIso.slice(0, 10)))).toBeVisible();
 
       await tabBar.openMyTickets();
