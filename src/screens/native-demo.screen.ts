@@ -57,8 +57,8 @@ export class NativeDemoScreen {
   }
 
   async expectLoaded(): Promise<void> {
-    await expect(this.root).toBeVisible();
     await expect(this.title).toBeVisible();
+    await expect(this.body).toBeVisible();
     await expect(this.counter).toBeVisible();
     await expect(this.incrementButton).toBeVisible();
     await expect(this.closeButton).toBeVisible();

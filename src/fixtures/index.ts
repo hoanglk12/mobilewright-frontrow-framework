@@ -50,6 +50,12 @@ export class AppStateController {
       }
     }
     await this.device.openUrl(url);
+    if (options.coldLaunch) {
+      const hydratedRoot = this.screen
+        .getByTestId(testIds.tab.events)
+        .or(this.screen.getByTestId(testIds.onboarding.screen));
+      await expect(hydratedRoot).toBeVisible({ timeout: 25_000 });
+    }
   }
 
   /**

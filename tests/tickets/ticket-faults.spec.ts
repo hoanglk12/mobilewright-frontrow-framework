@@ -14,7 +14,10 @@ test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
       await appState.setIapOutcome('decline', { coldLaunch: true });
 
       await tabBar.openProfile();
-      await screen.getByTestId(testIds.profile.premiumButton).tap();
+      await expect(screen.getByTestId(testIds.profile.screen)).toBeVisible();
+      const premiumButton = screen.getByTestId(testIds.profile.premiumButton);
+      await premiumButton.scrollIntoViewIfNeeded();
+      await premiumButton.tap();
 
       await checkoutScreen.expectPremiumLoaded();
       await checkoutScreen.startIapPurchase('frontrow.vip.upgrade');
@@ -90,15 +93,15 @@ test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
       await appState.setupE2E();
 
       await tabBar.openDebug();
-      const clockValue = screen.getByTestId(testIds.debug.clockValue);
-      await clockValue.scrollIntoViewIfNeeded();
-      await expect(clockValue).toContainText(futureClockIso.slice(0, 10));
-
       const expiredScenarioButton = screen.getByTestId(
         testIds.debug.seedScenarioButton('expired_tickets'),
       );
-      await expiredScenarioButton.scrollIntoViewIfNeeded({ direction: 'down' });
+      await expiredScenarioButton.scrollIntoViewIfNeeded();
       await expiredScenarioButton.tap();
+
+      const clockValue = screen.getByTestId(testIds.debug.clockValue);
+      await clockValue.scrollIntoViewIfNeeded({ maxSwipes: 15 });
+      await expect(clockValue.getByText(new RegExp(futureClockIso.slice(0, 10)))).toBeVisible();
 
       await tabBar.openMyTickets();
       await myTicketsScreen.expectLoaded();

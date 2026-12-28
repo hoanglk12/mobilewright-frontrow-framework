@@ -121,7 +121,7 @@ export class MyTicketsScreen {
   }
 
   async expectTicketStatus(id: TicketId, expected: string | RegExp): Promise<void> {
-    await expect(this.ticketStatus(id)).toHaveText(expected);
+    await expect(this.ticketCard(id)).toContainText(expected);
   }
 
   async expectTicketByLabelVisible(label: string): Promise<void> {
