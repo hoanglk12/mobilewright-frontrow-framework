@@ -1,4 +1,5 @@
 import { test, expect } from '../../src/fixtures/index.ts';
+import { scrollIntoContainer } from '../../src/components/scroll.helper.ts';
 import { testIds } from '../../src/contracts/test-ids.ts';
 import { buildFutureClockIso, KNOWN_EVENTS } from '../../src/data/factories.ts';
 
@@ -93,15 +94,18 @@ test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
       await appState.setupE2E();
 
       await tabBar.openDebug();
+      const debugScreen = screen.getByTestId(testIds.debug.screen);
+      await expect(debugScreen).toBeVisible();
+
       const expiredScenarioButton = screen.getByTestId(
         testIds.debug.seedScenarioButton('expired_tickets'),
       );
-      await expiredScenarioButton.scrollIntoViewIfNeeded();
+      await scrollIntoContainer(screen, debugScreen, expiredScenarioButton);
       await expiredScenarioButton.tap();
 
       const clockValue = screen.getByTestId(testIds.debug.clockValue);
-      await clockValue.scrollIntoViewIfNeeded({ maxSwipes: 15 });
-      await expect(clockValue.getByText(new RegExp(futureClockIso.slice(0, 10)))).toBeVisible();
+      await scrollIntoContainer(screen, debugScreen, clockValue, { maxSwipes: 16 });
+      await expect(debugScreen.getByText(new RegExp(futureClockIso.slice(0, 10)))).toBeVisible();
 
       await tabBar.openMyTickets();
       await myTicketsScreen.expectLoaded();

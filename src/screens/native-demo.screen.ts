@@ -1,4 +1,5 @@
 import { expect, type Locator, type Screen } from 'mobilewright';
+import { scrollIntoContainer } from '../components/scroll.helper.ts';
 import { TabBarComponent } from '../components/tab-bar.component.ts';
 import { testIds } from '../contracts/test-ids.ts';
 
@@ -51,7 +52,7 @@ export class NativeDemoScreen {
   async openFromDebugMenu(): Promise<void> {
     await this.tabBar.openDebug();
     await expect(this.debugScreen).toBeVisible();
-    await this.openNativeDemoButton.scrollIntoViewIfNeeded();
+    await scrollIntoContainer(this.screen, this.debugScreen, this.openNativeDemoButton);
     await this.openNativeDemoButton.tap();
     await expect(this.incrementButton).toBeVisible();
   }
