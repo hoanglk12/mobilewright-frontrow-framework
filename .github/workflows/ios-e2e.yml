@@ -29,6 +29,8 @@ jobs:
   static-checks:
     name: Static Checks
     runs-on: ubuntu-latest
+    outputs:
+      has_mobilenext_key: ${{ steps.check-secrets.outputs.has_mobilenext_key }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -57,10 +59,21 @@ jobs:
       - name: Run core unit verification
         run: npm run verify:unit
 
+      - name: Check Mobile Next secret availability
+        id: check-secrets
+        env:
+          MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
+        run: |
+          if [[ -n "${MOBILENEXT_API_KEY}" ]]; then
+            echo "has_mobilenext_key=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "has_mobilenext_key=false" >> "${GITHUB_OUTPUT}"
+          fi
+
   build-ipa:
     name: Build FrontRow IPA (Mac Sandbox)
     needs: static-checks
-    if: ${{ secrets.MOBILENEXT_API_KEY != '' }}
+    if: ${{ needs.static-checks.outputs.has_mobilenext_key == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
