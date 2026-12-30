@@ -103,6 +103,12 @@ test.describe('Ticket & Billing Fault Injection @regression @ios', () => {
       await scrollIntoContainer(screen, debugScreen, expiredScenarioButton);
       await expiredScenarioButton.tap();
 
+      const scenarioAlert = screen.getByRole('alert');
+      await expect(scenarioAlert).toBeVisible();
+      await expect(scenarioAlert.getByText(/Scenario applied/i)).toBeVisible();
+      await scenarioAlert.getByRole('button', { name: /^OK$/i }).tap();
+      await expect(scenarioAlert).toBeHidden();
+
       const clockValue = screen.getByTestId(testIds.debug.clockValue);
       await clockValue.scrollIntoViewIfNeeded({ maxSwipes: 20 });
       await expect(debugScreen.getByText(new RegExp(futureClockIso.slice(0, 10)))).toBeVisible();
